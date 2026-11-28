@@ -26,12 +26,39 @@ jobs:
           if (-not $zip) {
             throw "File ZIP proyek tidak ditemukan."
           }
+
           Expand-Archive -Path $zip.FullName -DestinationPath extracted -Force
           $project = Get-ChildItem extracted -Directory | Select-Object -First 1
+
           if (-not $project) {
             throw "Folder proyek tidak ditemukan."
           }
+
           "PROJECT_DIR=$($project.FullName)" >> $env:GITHUB_ENV
+
+      - name: Fix Electron app path
+        shell: pwsh
+        run: |
+          $main = Join-Path $env:PROJECT_DIR "electron/main.cjs"
+          $server = Join-Path $env:PROJECT_DIR "server.ts"
+
+          if (!(Test-Path $main)) { throw "electron/main.cjs tidak ditemukan" }
+          if (!(Test-Path $server)) { throw "server.ts tidak ditemukan" }
+
+          $content = Get-Content $main -Raw
+          $content = $content.Replace(
+            "process.chdir(app.getAppPath());",
+            "process.env.AIDUBBING_APP_PATH = app.getAppPath();"
+          )
+          Set-Content $main $content
+
+          $content = Get-Content $server -Raw
+          $content = $content.Replace(
+            'const distPath = path.resolve(process.cwd(), "dist");',
+            'const appPath = process.env.AIDUBBING_APP_PATH || process.cwd();' + "`n" +
+            'const distPath = path.resolve(appPath, "dist");'
+          )
+          Set-Content $server $content
 
       - name: Install dependencies
         shell: pwsh
