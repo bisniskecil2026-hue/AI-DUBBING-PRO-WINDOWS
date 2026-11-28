@@ -1,0 +1,54 @@
+
+name: Build AI DUBBING PRO Windows EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Extract project ZIP
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem -Path . -Filter *.zip | Select-Object -First 1
+          if (-not $zip) {
+            throw "File ZIP proyek tidak ditemukan."
+          }
+          Expand-Archive -Path $zip.FullName -DestinationPath extracted -Force
+          $project = Get-ChildItem extracted -Directory | Select-Object -First 1
+          if (-not $project) {
+            throw "Folder proyek tidak ditemukan."
+          }
+          "PROJECT_DIR=$($project.FullName)" >> $env:GITHUB_ENV
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          Set-Location $env:PROJECT_DIR
+          npm install
+
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          Set-Location $env:PROJECT_DIR
+          npm run desktop:dist
+
+      - name: Upload EXE installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: AI-DUBBING-PRO-Windows-Installer
+          path: extracted/**/release/*.exe
+          if-no-files-found: error
+          
